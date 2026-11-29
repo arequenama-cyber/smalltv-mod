@@ -34,6 +34,9 @@ class ThemeMode : public DisplayMode {
     messageDrawn_ = false;
   }
   const String& error() const { return error_; }
+#if defined(SMALLTV_ESP32_PRO)
+  bool nightscoutBridge(char* output, size_t capacity);
+#endif
   // What parsing a package needs: its peak heap (tests/theme/test_memory.cpp
   // holds the examples to 5 KB) plus about 1 KB that the network code may
   // claim meanwhile, and blocks of up to 1 KB (the same test's

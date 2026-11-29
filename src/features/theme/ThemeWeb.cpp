@@ -556,6 +556,22 @@ void themeWebBegin(WebServerClass& web, Settings& s, bool (*requireAuth)(), bool
   settings = &s;
   auth = requireAuth;
   allowed = requestAllowed;
+#if defined(SMALLTV_ESP32_PRO)
+  // Explicit read-only LAN bridge for the paired ESP8266. No settings or secrets.
+  web.on("/api/theme-bridge", HTTP_GET, []() {
+    if (!allowed() || server->client().remoteIP() != IPAddress(192, 168, 0, 14)) {
+      server->send(403, "application/json", "{}");
+      return;
+    }
+    char payload[256];
+    server->sendHeader("Cache-Control", "no-store");
+    if (!g_themeMode.nightscoutBridge(payload, sizeof(payload))) {
+      server->send(503, "application/json", "{}");
+      return;
+    }
+    server->send(200, "application/json", payload);
+  });
+#endif
   web.on("/api/themes", HTTP_GET, listThemes);
   web.on("/api/themes/install", HTTP_POST, finishUpload, receiveUpload);
   web.on("/api/themes/select", HTTP_POST, selectTheme);

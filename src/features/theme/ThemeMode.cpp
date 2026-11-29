@@ -194,6 +194,38 @@ void ThemeMode::refreshData() {
     break;
   }
 }
+#if defined(SMALLTV_ESP32_PRO)
+bool ThemeMode::nightscoutBridge(char* output, size_t capacity) {
+  // Read only the active primary theme's cached data; never initiate a fetch.
+  if (!package_ || engine_.theme().id != "nightscout-glucose-v10" ||
+      engine_.theme().data.size() != 1 || engine_.theme().data[0].id != "ns" ||
+      engine_.theme().data[0].url.compare(0, 8, "https://") != 0 ||
+      dataTries_.empty() || dataTries_[0] != 1 || WiFi.status() != WL_CONNECTED ||
+      !platformTimeValid() || dataAges_.minutes(0) < 0 || dataAges_.minutes(0) >= 2)
+    return false;
+  double bg = 0, stamp = 0, delta = 0, deltaStamp = 0;
+  const double now = static_cast<double>(time(nullptr)) * 1000.0;
+  if (!nightscoutNumber(nightscoutValue(dataValues_, "ns.bg"), bg) ||
+      bg < 40 || bg > 999 || std::floor(bg) != bg ||
+      !nightscoutNumber(nightscoutValue(dataValues_, "ns.mills"), stamp) ||
+      stamp < 1000000000000.0 || std::floor(stamp) != stamp ||
+      now - stamp < -60000.0 || now - stamp > 600000.0) return false;
+  const char* direction = nightscoutValue(dataValues_, "ns.direction");
+  if (!nightscoutTrend(direction)) direction = "Unknown";
+  const bool hasDelta = nightscoutNumber(nightscoutValue(dataValues_, "ns.delta"), delta) &&
+      delta >= -999 && delta <= 999 && std::floor(delta) == delta &&
+      nightscoutNumber(nightscoutValue(dataValues_, "ns.deltaMills"), deltaStamp) &&
+      std::fabs(deltaStamp - stamp) <= 1000.0;
+  // Strings preserve epoch milliseconds across JSON decoders.
+  char deltaJson[64] = "null";
+  if (hasDelta) std::snprintf(deltaJson, sizeof(deltaJson),
+      "{\"mgdl\":%d,\"times\":{\"recent\":\"%.0f\"}}", static_cast<int>(delta), deltaStamp);
+  const int count = std::snprintf(output, capacity,
+      "{\"bgnow\":{\"last\":%d,\"mills\":\"%.0f\"},\"delta\":%s,\"direction\":{\"value\":\"%s\"}}",
+      static_cast<int>(bg), stamp, deltaJson, direction);
+  return count > 0 && static_cast<size_t>(count) < capacity;
+}
+#endif
 // Called when the theme should be redrawn from scratch, e.g. when a
 // notification overlay just finished. Switches to a different theme by
 // unloading first; otherwise leaves the loaded package alone and only marks
